@@ -14,6 +14,7 @@ func (c *CLI) InitDNSEnumCommand() {
 		Short: "Brute force DNS subdomain enumeration",
 		Long:  `Enumerate subdomains for a target domain using a wordlist or string of words and DNS lookups.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// Get the flags
 			domain, err := cmd.Flags().GetString("domain")
 			if err != nil {
 				fmt.Printf("Error getting domain flag: %v\n", err)
@@ -26,11 +27,61 @@ func (c *CLI) InitDNSEnumCommand() {
 				return err
 			}
 
+			wordlistFile, err := cmd.Flags().GetString("wordlistFile")
+			if err != nil {
+				fmt.Printf("Error getting wordlistFile flag: %v\n", err)
+				return err
+			}
+
+			resolverListFile, err := cmd.Flags().GetString("resolverListFile")
+			if err != nil {
+				fmt.Printf("Error getting resolverListFile flag: %v\n", err)
+				return err
+			}
+
+			depth, err := cmd.Flags().GetInt("depth")
+			if err != nil {
+				fmt.Printf("Error getting depth flag: %v\n", err)
+				return err
+			}
+
+			threads, err := cmd.Flags().GetInt("threads")
+			if err != nil {
+				fmt.Printf("Error getting threads flag: %v\n", err)
+				return err
+			}
+
+			outputFile, err := cmd.Flags().GetString("outputFile")
+			if err != nil {
+				fmt.Printf("Error getting outputFile flag: %v\n", err)
+				return err
+			}
+
+			// Check if the wordlist or wordlistFile is provided
+			if wordlist == "" && wordlistFile == "" {
+				return fmt.Errorf("either wordlist or wordlistFile must be provided")
+			}
+
+			// If both are provided, print a notice:
+			if wordlist != "" && wordlistFile != "" {
+				fmt.Println("Both wordlist and wordlistFile flags are provided.")
+			}
+
+			// Build the options struct
+			opts := subenum.Options{
+				Domain:           domain,
+				Wordlist:         wordlist,
+				WordlistFile:     wordlistFile,
+				ResolverListFile: resolverListFile,
+				Depth:            depth,
+				Threads:          threads,
+				OutputFile:       outputFile,
+			}
+
 			fmt.Printf("Enumerating subdomains for %s\n", domain)
-			fmt.Printf("Using wordlist: %s\n", wordlist)
 
 			// Calls the Run function from the subenum package (enumerator.go)
-			results, err := subenum.Run(domain, wordlist)
+			results, err := subenum.Run(opts)
 			if err != nil {
 				fmt.Printf("Error enumerating subdomains: %v\n", err)
 				return err
@@ -41,9 +92,16 @@ func (c *CLI) InitDNSEnumCommand() {
 		},
 	}
 
-	// second field is the default value
+	// Add flags for the subenum command
+	// 	second field is the default value
 	subenumCmd.Flags().String("domain", "", "The target domain to enumerate")
-	subenumCmd.Flags().String("wordlist", "configs/discover/dns/subdomain/wordlist-test.txt", "Path to the subdomain wordlist file")
+	subenumCmd.Flags().String("wordlist", "", "The wordlist to use for the enumeration")
+	subenumCmd.Flags().String("wordlistFile", "configs/discover/dns/subdomain/wordlist-test.txt", "Path to the subdomain wordlist file")
+	subenumCmd.Flags().String("resolverListFile", "", "Path to the resolver list file")
+	subenumCmd.Flags().Int("depth", 1, "The depth of the enumeration")
+	subenumCmd.Flags().Int("threads", 10, "The number of threads to use")
+	subenumCmd.Flags().String("outputFile", "results.txt", "Path to the output file")
+
 	_ = subenumCmd.MarkFlagRequired("domain")
 
 	c.RootCmd.AddCommand(subenumCmd)
