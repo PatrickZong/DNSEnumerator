@@ -1,0 +1,11 @@
+default-group: local
+groups:
+  local:
+    generators:
+      - name: fernapi/fern-go-sdk
+        version: 1.23.3
+        config:
+          importpath: github.com/PatrickZong/DNSEnumerator/generated/go
+        output:
+          location: local-file-system
+          path: ../generated/go

@@ -1,0 +1,4 @@
+types:
+  ExampleReport:
+    properties:
+      example: string
