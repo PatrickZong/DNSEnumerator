@@ -81,13 +81,14 @@ func (c *CLI) InitDNSEnumCommand() {
 			fmt.Printf("Enumerating subdomains for %s\n", domain)
 
 			// Calls the Run function from the subenum package (enumerator.go)
-			results, err := subenum.Run(opts)
+			results, stats, err := subenum.Run(opts)
 			if err != nil {
 				fmt.Printf("Error enumerating subdomains: %v\n", err)
 				return err
 			}
 
-			fmt.Printf("Results: %v\n", results)
+			subenum.PrintResults(results)
+			subenum.PrintStats(stats)
 			return nil
 		},
 	}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/miekg/dns"
 )
@@ -13,17 +14,33 @@ import (
 // 8.8.8.8 is Google's public DNS server.
 const defaultResolver = "8.8.8.8:53"
 
-func Run(opts Options) ([]string, error) {
+// Result struct to store the results of the enumeration
+type Result struct {
+	Domain  string
+	Records []string
+}
+
+// Stats struct to store the results of the enumeration
+type Stats struct {
+	TimeTaken      time.Duration
+	WordsProcessed int
+	HitsFound      int
+}
+
+func Run(opts Options) ([]Result, Stats, error) {
+	// Start timer
+	start := time.Now()
+
 	words, err := loadWords(opts.Wordlist, opts.WordlistFile)
 	if err != nil {
-		return nil, err
+		return nil, Stats{}, err
 	}
 
 	if len(words) == 0 {
-		return nil, fmt.Errorf("the wordlist is empty")
+		return nil, Stats{}, fmt.Errorf("the wordlist is empty")
 	}
 
-	var results []string
+	var results []Result
 
 	// Look up one candidate at a time. The threads option can be used here
 	// later when concurrency is added.
@@ -34,16 +51,26 @@ func Run(opts Options) ([]string, error) {
 		// Lookup the A record for the FQDN
 		ips, err := lookupA(fqdn, defaultResolver)
 		if err != nil {
-			return nil, fmt.Errorf("looking up %s: %w", fqdn, err)
+			return nil, Stats{}, fmt.Errorf("looking up %s: %w", fqdn, err)
 		}
 
 		// A candidate is a result only when it has at least one A record.
 		if len(ips) > 0 {
-			results = append(results, fqdn)
+			results = append(results, Result{Domain: fqdn, Records: ips})
 		}
 	}
 
-	return results, nil
+	// Stop timer and calculate elapsed time
+	elapsed := time.Since(start)
+
+	// Build stats struct
+	stats := Stats{
+		TimeTaken:      elapsed,
+		WordsProcessed: len(words),
+		HitsFound:      len(results),
+	}
+
+	return results, stats, nil
 }
 
 // loadWords combines words supplied directly and words read from a file.
@@ -56,8 +83,11 @@ func loadWords(inlineWords, wordlistFile string) ([]string, error) {
 	words := strings.FieldsFunc(inlineWords, func(r rune) bool {
 		return r == ',' || r == ' '
 	})
+
 	if len(words) == 0 {
 		fmt.Println("No inline words provided")
+	} else {
+		fmt.Println("Inline words added:", words)
 	}
 
 	if wordlistFile == "" {
@@ -95,6 +125,7 @@ func loadWords(inlineWords, wordlistFile string) ([]string, error) {
 // found, or an empty slice if the domain doesn't resolve (not an error — a
 // domain with no records just isn't a hit).
 func lookupA(fqdn string, resolver string) ([]string, error) {
+	fmt.Println("Looking up A record for", fqdn)
 	client := new(dns.Client)
 
 	msg := new(dns.Msg)
