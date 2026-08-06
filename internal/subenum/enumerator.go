@@ -11,10 +11,12 @@ import (
 	"github.com/miekg/dns"
 )
 
-// job is one wordlist entry to look up.
+// job - one wordlist entry to look up under a parent domain, with wildcard info
 type job struct {
-	index int
-	word  string
+	index    int
+	word     string
+	parent   string
+	wildcard WildcardInfo
 }
 
 // Record struct to store each record type and value
@@ -72,62 +74,129 @@ func Run(opts Options) ([]Answer, Stats, error) {
 		return nil, Stats{}, err
 	}
 
-	// Check for a catch-all (*) before walking the wordlist.
-	wildcard, err := detectWildcard(opts.Domain, resolvers[0])
-	if err != nil {
-		return nil, Stats{}, err
-	}
-
 	threads := opts.Threads
 	if threads <= 0 {
 		threads = 1
 	}
 
-	jobs := make(chan job)
-	hits := make(chan Answer)
-
-	var wg sync.WaitGroup
-
-	for i := 0; i < threads; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for j := range jobs {
-				if answer, ok := task(j.word, opts.Domain, j.index, resolvers, wildcard); ok {
-					hits <- answer
-				}
-			}
-		}()
+	depth := opts.Depth
+	if depth <= 0 {
+		depth = 1
 	}
 
-	// Send jobs to the workers
-	go func() {
-		for i, word := range words {
-			jobs <- job{index: i, word: word}
-		}
-		close(jobs)
-	}()
-
-	// Close the hits channel when all workers are done
-	go func() {
-		wg.Wait()
-		close(hits)
-	}()
-
+	// Level-by-level (BFS): depth 1 enumerates under the root; each later
+	// level reuses the same wordlist under every hit from the previous level.
+	parents := []string{opts.Domain}
+	// Creates a map of seen domains to avoid duplicates
+	// Initialize with the root domain
+	seen := map[string]struct{}{opts.Domain: {}}
 	var results []Answer
-	for answer := range hits {
-		results = append(results, answer)
+	wordsProcessed := 0
+
+	for level := 1; level <= depth; level++ {
+		if len(parents) == 0 {
+			break
+		}
+
+		fmt.Printf("Depth %d/%d — enumerating %d parent(s)\n", level, depth, len(parents))
+
+		levelHits, err := runOneLevel(parents, words, threads, resolvers)
+		if err != nil {
+			return nil, Stats{}, err
+		}
+		wordsProcessed += len(words) * len(parents)
+
+		var nextParents []string
+		for _, answer := range levelHits {
+			if _, exists := seen[answer.Domain]; exists {
+				// Skips the domain if it has already been seen
+				continue
+			}
+
+			// Marks the domain as seen
+			seen[answer.Domain] = struct{}{}
+			// Adds the answer to the results
+			results = append(results, answer)
+			if level < depth {
+				nextParents = append(nextParents, answer.Domain)
+			}
+		}
+		parents = nextParents
 	}
 
 	elapsed := time.Since(start)
 	stats := Stats{
 		TimeTaken:      elapsed,
 		ThreadsUsed:    threads,
-		WordsProcessed: len(words),
+		WordsProcessed: wordsProcessed,
 		HitsFound:      len(results),
 	}
 
 	return results, stats, nil
+}
+
+// runOneLevel brute-forces the wordlist under each parent in parallel.
+// Wildcard detection runs once per parent before its candidates are queued.
+func runOneLevel(parents, words []string, threads int, resolvers []string) ([]Answer, error) {
+	// Per-parent catch-all fingerprint
+	wildcards := make(map[string]WildcardInfo, len(parents))
+	for _, parent := range parents {
+		wildcard, err := detectWildcard(parent, resolvers[0])
+		if err != nil {
+			return nil, err
+		}
+		wildcards[parent] = wildcard
+	}
+
+	jobs := make(chan job)
+	hits := make(chan Answer)
+
+	// Fixed-size worker pool: each goroutine pulls jobs until the channel closes.
+	var wg sync.WaitGroup
+	// Creates threads number of workers
+	for i := 0; i < threads; i++ {
+		wg.Add(1)
+		// Launches a goroutine in background
+		go func() {
+			defer wg.Done()
+			// Waits for a job to be available on the jobs channel
+			for j := range jobs {
+				if answer, ok := task(j.word, j.parent, j.index, resolvers, j.wildcard); ok {
+					// Sends the answer to the hits channel
+					hits <- answer
+				}
+			}
+		}()
+	}
+
+	// Feeds work into the jobs channel for workers to process
+	go func() {
+		index := 0
+		// For each parent, add all words to the jobs channel
+		for _, parent := range parents {
+			// Get the wildcard info for the parent
+			wildcard := wildcards[parent]
+			for _, word := range words {
+				// Creates a new job struct and sends it to the jobs channel
+				jobs <- job{index: index, word: word, parent: parent, wildcard: wildcard}
+				index++
+			}
+		}
+		// Tells the workers to stop processing jobs
+		close(jobs)
+	}()
+
+	// Wait for all jobs to complete and close the hits channel - collects results
+	go func() {
+		wg.Wait()
+		close(hits)
+	}()
+
+	var levelHits []Answer
+	for answer := range hits {
+		levelHits = append(levelHits, answer)
+	}
+	return levelHits, nil
 }
 
 // task looks up one word under domain. ok is true when records were found
@@ -229,8 +298,8 @@ func loadWords(inlineWords, wordlistFile string) ([]string, error) {
 
 // lookup queries fqdn for A, AAAA, CNAME, MX, TXT, and NS against the given
 // resolver. It returns formatted records for every answer found,
-// or an empty slice if none resolve (not an error —
-// a domain with no records just isn't a hit). No error returned means no retry needed.
+// or an empty slice if none resolve.
+// empty result + nil error = no hit, don't retry; non-nil error = transport failure, do retry
 func lookup(fqdn string, resolver string) ([]Record, error) {
 	return lookupAllTypes(fqdn, resolver, recordTypes, "Looking up records for")
 }

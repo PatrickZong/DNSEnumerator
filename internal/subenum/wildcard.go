@@ -45,7 +45,7 @@ func detectWildcard(domain, resolver string) (WildcardInfo, error) {
 	}
 
 	if len(fingerprints) < 2 {
-		fmt.Println("No wildcard DNS detected")
+		fmt.Println("No wildcard DNS detected for: ", domain)
 		return WildcardInfo{}, nil
 	}
 
@@ -54,7 +54,7 @@ func detectWildcard(domain, resolver string) (WildcardInfo, error) {
 	first := fingerprints[0]
 	for _, fp := range fingerprints[1:] {
 		if fp != first {
-			fmt.Println("Inconsistent wildcard probes; treating as no wildcard")
+			fmt.Println("Inconsistent wildcard probes for: ", domain, "; treating as no wildcard")
 			return WildcardInfo{}, nil
 		}
 	}
