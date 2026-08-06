@@ -14,10 +14,17 @@ import (
 // 8.8.8.8 is Google's public DNS server.
 const defaultResolver = "8.8.8.8:53"
 
-// Result struct to store the results of the enumeration
-type Result struct {
-	Domain  string
-	Records []string
+// Record struct to store each record type and value
+type Record struct {
+	Type     string `json:"type"`               // A, AAAA, CNAME, MX, TXT, NS
+	Value    string `json:"value"`              // IP, domain name, etc.
+	Priority int    `json:"priority,omitempty"` // only for MX records
+}
+
+// Answer struct to store the results of the enumeration
+type Answer struct {
+	Domain  string   `json:"domain"`
+	Records []Record `json:"records"`
 }
 
 // Stats struct to store the results of the enumeration
@@ -27,7 +34,7 @@ type Stats struct {
 	HitsFound      int
 }
 
-func Run(opts Options) ([]Result, Stats, error) {
+func Run(opts Options) ([]Answer, Stats, error) {
 	// Start timer
 	start := time.Now()
 
@@ -40,7 +47,7 @@ func Run(opts Options) ([]Result, Stats, error) {
 		return nil, Stats{}, fmt.Errorf("the wordlist is empty")
 	}
 
-	var results []Result
+	var results []Answer
 
 	// Look up one candidate at a time. The threads option can be used here
 	// later when concurrency is added.
@@ -48,15 +55,15 @@ func Run(opts Options) ([]Result, Stats, error) {
 		// Build the FQDN for the current word
 		fqdn := buildFQDN(word, opts.Domain)
 
-		// Lookup the A record for the FQDN
-		ips, err := lookupA(fqdn, defaultResolver)
+		// Lookup DNS records for the FQDN (A, AAAA, CNAME, MX, TXT, NS).
+		records, err := lookup(fqdn, defaultResolver)
 		if err != nil {
 			return nil, Stats{}, fmt.Errorf("looking up %s: %w", fqdn, err)
 		}
 
-		// A candidate is a result only when it has at least one A record.
-		if len(ips) > 0 {
-			results = append(results, Result{Domain: fqdn, Records: ips})
+		// A candidate is a hit when it has at least one of the defined valid record types.
+		if len(records) > 0 {
+			results = append(results, Answer{Domain: fqdn, Records: records})
 		}
 	}
 
@@ -108,7 +115,6 @@ func loadWords(inlineWords, wordlistFile string) ([]string, error) {
 	for scanner.Scan() {
 		word := strings.TrimSpace(scanner.Text())
 		if word != "" {
-			fmt.Println("Adding word:", word)
 			words = append(words, word)
 		}
 	}
@@ -120,24 +126,56 @@ func loadWords(inlineWords, wordlistFile string) ([]string, error) {
 	return words, nil
 }
 
-// lookupA performs a single DNS "A record" query for domain against the given
-// resolver (host:port form, e.g. "8.8.8.8:53"). It returns the IPv4 addresses
-// found, or an empty slice if the domain doesn't resolve (not an error — a
-// domain with no records just isn't a hit).
-func lookupA(fqdn string, resolver string) ([]string, error) {
-	fmt.Println("Looking up A record for", fqdn)
-	client := new(dns.Client)
+// recordTypes are the DNS types that count as a hit for a candidate subdomain.
+var recordTypes = []uint16{
+	dns.TypeA,
+	dns.TypeAAAA,
+	dns.TypeCNAME,
+	dns.TypeMX,
+	dns.TypeTXT,
+	dns.TypeNS,
+}
 
+// lookup queries fqdn for A, AAAA, CNAME, MX, TXT, and NS against the given
+// resolver (host:port form, e.g. "8.8.8.8:53"). It returns formatted records
+// for every answer found, or an empty slice if none resolve (not an error —
+// a domain with no records just isn't a hit).
+func lookup(fqdn string, resolver string) ([]Record, error) {
+	fmt.Println("Looking up records for", fqdn)
+	client := new(dns.Client)
+	client.Timeout = 5 * time.Second // 5 second timeout per domain
+
+	var records []Record
+	for _, qtype := range recordTypes {
+		found, err := lookupType(client, fqdn, resolver, qtype)
+		if err != nil {
+			// TODO: Do not return error and stop entire process, just skip the domain
+			return nil, err
+		}
+		records = append(records, found...)
+	}
+
+	if len(records) == 0 {
+		fmt.Println("No records found for", fqdn)
+	}
+
+	return records, nil
+}
+
+// lookupType performs a single DNS query of the given type and returns any
+// matching answers as Record structs.
+func lookupType(client *dns.Client, fqdn, resolver string, qtype uint16) ([]Record, error) {
 	msg := new(dns.Msg)
 	// dns.Fqdn makes sure the domain ends with a trailing dot, which is the
 	// "fully qualified" form DNS servers expect (e.g. "example.com." not "example.com").
-	msg.SetQuestion(dns.Fqdn(fqdn), dns.TypeA)
+	msg.SetQuestion(dns.Fqdn(fqdn), qtype)
 	msg.RecursionDesired = true
 
 	// Exchange sends the query and waits for the response. The second return
 	// value (round-trip time) isn't needed here, so it's discarded.
 	resp, _, err := client.Exchange(msg, resolver)
 	if err != nil {
+		// TODO: Do not return error and stop entire process, just skip the domain
 		return nil, err
 	}
 
@@ -146,19 +184,42 @@ func lookupA(fqdn string, resolver string) ([]string, error) {
 	// NXDOMAIN (domain doesn't exist) shows up here too, and that's expected,
 	// not an error condition — it just means no hit.
 	if resp.Rcode != dns.RcodeSuccess {
-		fmt.Println("No A record found for", fqdn)
 		return nil, nil
 	}
 
-	var ips []string
+	var records []Record
 	for _, answer := range resp.Answer {
-		// resp.Answer is a slice of dns.RR (Resource Record), which is an
-		// interface — could be an A record, AAAA, CNAME, etc. We only care
-		// about A records (IPv4 addresses) right now, so we type-assert.
-		if aRecord, ok := answer.(*dns.A); ok {
-			ips = append(ips, aRecord.A.String())
+		// Only keep records that match the type we asked for. Recursive
+		// answers for A/AAAA can also include intermediate CNAMEs; those are
+		// collected when we query TypeCNAME separately.
+		if answer.Header().Rrtype != qtype {
+			continue
+		}
+		// 'formatted' var only scoped to if block
+		if formatted, ok := formatRecord(answer); ok {
+			records = append(records, formatted)
 		}
 	}
 
-	return ips, nil
+	return records, nil
+}
+
+// formatRecord turns a DNS resource record into a Record struct.
+func formatRecord(rr dns.RR) (Record, bool) {
+	switch r := rr.(type) {
+	case *dns.A:
+		return Record{Type: "A", Value: r.A.String()}, true
+	case *dns.AAAA:
+		return Record{Type: "AAAA", Value: r.AAAA.String()}, true
+	case *dns.CNAME:
+		return Record{Type: "CNAME", Value: r.Target}, true
+	case *dns.MX:
+		return Record{Type: "MX", Value: r.Mx, Priority: int(r.Preference)}, true
+	case *dns.TXT:
+		return Record{Type: "TXT", Value: strings.Join(r.Txt, "")}, true
+	case *dns.NS:
+		return Record{Type: "NS", Value: r.Ns}, true
+	default:
+		return Record{}, false
+	}
 }

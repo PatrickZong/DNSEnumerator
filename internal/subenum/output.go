@@ -1,21 +1,53 @@
 package subenum
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+)
 
-// Result struct as defined in enumerator.go
-func PrintResults(results []Result) {
+// PrintResults writes a human-readable summary of answers to stdout.
+func PrintResults(results []Answer) {
 	fmt.Println("Results:")
 	for _, result := range results {
 		fmt.Println("Domain:", result.Domain)
-		fmt.Println("  Records:", result.Records)
+		for _, record := range result.Records {
+			fmt.Println("  - ", record.Type, "|", record.Value)
+			if record.Type == "MX" {
+				fmt.Println("   -- Priority:", record.Priority)
+			}
+		}
 		fmt.Println("--------------------------------")
 	}
 }
 
-// Stats struct as defined in enumerator.go
+// PrintStats writes run statistics to stdout.
 func PrintStats(stats Stats) {
-	fmt.Println("Stats:")
+	fmt.Println("Statistics:")
 	fmt.Println("Time taken:", stats.TimeTaken)
 	fmt.Println("Words processed:", stats.WordsProcessed)
 	fmt.Println("Hits found:", stats.HitsFound)
+}
+
+// WriteJSONFile stores answers as indented JSON for downstream consumers
+// (e.g. a knowledge-graph import pipeline).
+func WriteJSONFile(results []Answer, filename string) error {
+	if filename == "" {
+		fmt.Println("No filename provided, defaulting to 'results.json'")
+		filename = "results.json"
+	}
+
+	jsonData, err := json.MarshalIndent(results, "", "  ")
+
+	if err != nil {
+		return fmt.Errorf("marshaling results to JSON: %w", err)
+	}
+
+	if err := os.WriteFile(filename, jsonData, 0644); err != nil {
+		return fmt.Errorf("writing JSON file %s: %w", filename, err)
+	}
+
+	fmt.Println("Results written to", filename)
+
+	return nil
 }
