@@ -28,15 +28,18 @@ type Record struct {
 
 // Answer struct to store the results of the enumeration
 type Answer struct {
-	Domain  string   `json:"domain"`
-	Depth   int      `json:"depth"`
-	Records []Record `json:"records"`
+	Domain       string    `json:"domain"`
+	ParentDomain string    `json:"parent_domain"`
+	Depth        int       `json:"depth"`
+	Resolver     string    `json:"resolver"`
+	Records      []Record  `json:"records"`
+	Timestamp    time.Time `json:"timestamp"`
 }
 
 // Stats struct to store the results of the enumeration
 type Stats struct {
 	TimeTaken           time.Duration
-	Depth               int
+	LevelsRecursed      int
 	ThreadsUsed         int
 	WordsProcessed      int
 	CandidatesProcessed int
@@ -102,6 +105,7 @@ func Run(opts Options) ([]Answer, Stats, error) {
 	// All results from all levels
 	var results []Answer
 	candidatesProcessed := 0
+	levelsRecursed := 0
 
 	for level := 1; level <= depth; level++ {
 		if len(parents) == 0 {
@@ -117,6 +121,7 @@ func Run(opts Options) ([]Answer, Stats, error) {
 			fmt.Printf("Level %d failed (%v); returning results found so far\n", level, err)
 			break // keep whatever's already in results, stop recursing further
 		}
+		levelsRecursed = level
 		candidatesProcessed += len(words) * len(parents)
 
 		var nextParents []string
@@ -141,7 +146,7 @@ func Run(opts Options) ([]Answer, Stats, error) {
 	elapsed := time.Since(start)
 	stats := Stats{
 		TimeTaken:           elapsed,
-		Depth:               depth,
+		LevelsRecursed:      levelsRecursed,
 		ThreadsUsed:         threads,
 		WordsProcessed:      len(words),
 		CandidatesProcessed: candidatesProcessed,
@@ -223,7 +228,7 @@ func runOneLevel(parents, words []string, threads int, resolvers []string, level
 	return levelHits, nil
 }
 
-// task looks up one word under domain. ok is true when records were found
+// task looks up one word under (parent) domain. ok is true if records are found
 // and the answer was not a wildcard false positive. Failures are
 // retried up to maxTaskRetries times with exponential backoff, rotating to
 // the next resolver when possible.
@@ -249,7 +254,13 @@ func task(word, domain string, jobIndex int, resolvers []string, wildcard Wildca
 		if len(records) == 0 {
 			return Answer{}, false
 		}
-		return Answer{Domain: fqdn, Records: records}, true
+		return Answer{
+			Domain:       fqdn,
+			ParentDomain: domain,
+			Resolver:     resolver,
+			Timestamp:    time.Now().UTC(),
+			Records:      records,
+		}, true
 	}
 
 	fmt.Printf("Skipping %s after %d attempts: %v\n", fqdn, maxTaskRetries+1, lastErr)

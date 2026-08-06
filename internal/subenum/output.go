@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"time"
 )
 
 // PrintResults writes a human-readable summary of answers to stdout.
@@ -17,6 +18,7 @@ func PrintResults(results []Answer) {
 
 	for _, result := range results {
 		fmt.Printf("Domain: %s (%d)\n", result.Domain, result.Depth)
+		fmt.Printf("Parent Domain: %s | Resolver: %s | Timestamp: %s (UTC)\n", result.ParentDomain, result.Resolver, result.Timestamp.Format(time.RFC3339))
 		for _, record := range result.Records {
 			fmt.Println("  - ", record.Type, "|", record.Value)
 			if record.Type == "MX" {
@@ -32,7 +34,7 @@ func PrintStats(stats Stats) {
 	fmt.Println("\nStatistics:")
 	fmt.Println("-----------")
 	fmt.Println("Time taken:", stats.TimeTaken)
-	fmt.Println("Levels Recursed:", stats.Depth)
+	fmt.Println("Levels Recursed:", stats.LevelsRecursed)
 	fmt.Println("Threads used:", stats.ThreadsUsed)
 	fmt.Println("Words processed:", stats.WordsProcessed)
 	fmt.Println("Candidates processed:", stats.CandidatesProcessed)
