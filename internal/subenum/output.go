@@ -60,3 +60,12 @@ func WriteJSONFile(results []Answer, filename string) error {
 
 	return nil
 }
+
+// DisplayBadResolvers displays the resolvers that have failed to resolve a domain at least 2 times
+func DisplayBadResolvers(badResolvers map[string]int) {
+	for resolver, count := range badResolvers {
+		if count >= 2 {
+			fmt.Printf("NOTICE: Resolver %s has failed %d times\n", resolver, count)
+		}
+	}
+}

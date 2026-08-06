@@ -70,3 +70,8 @@ func pickResolver(resolvers []string, i int) string {
 	index := i % len(resolvers)
 	return resolvers[index]
 }
+
+// ReturnBadResolvers returns the bad resolvers
+func ReturnBadResolvers() map[string]int {
+	return badResolvers
+}

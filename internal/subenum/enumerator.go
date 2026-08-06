@@ -38,6 +38,16 @@ type Stats struct {
 	HitsFound      int
 }
 
+// Max retries and delay between retries (up to 3 total tries)
+const (
+	maxTaskRetries = 2
+	retryBaseDelay = 150 * time.Millisecond
+)
+
+// badResolvers is a map of resolvers that have failed to resolve a domain
+// the value is the number of times the resolver has failed
+var badResolvers = make(map[string]int)
+
 func Run(opts Options) ([]Answer, Stats, error) {
 	// Start timer
 	start := time.Now()
@@ -77,8 +87,7 @@ func Run(opts Options) ([]Answer, Stats, error) {
 		go func() {
 			defer wg.Done()
 			for j := range jobs {
-				resolver := pickResolver(resolvers, j.index)
-				if answer, ok := task(j.word, opts.Domain, resolver, wildcard); ok {
+				if answer, ok := task(j.word, opts.Domain, j.index, resolvers, wildcard); ok {
 					hits <- answer
 				}
 			}
@@ -116,34 +125,53 @@ func Run(opts Options) ([]Answer, Stats, error) {
 }
 
 // task looks up one word under domain. ok is true when records were found
-// and the answer was not a wildcard false positive.
-func task(word, domain, resolver string, wildcard WildcardInfo) (Answer, bool) {
-	fmt.Println("Using resolver:", resolver)
+// and the answer was not a wildcard false positive. Failures are
+// retried up to maxTaskRetries times with exponential backoff, rotating to
+// the next resolver when possible.
+func task(word, domain string, jobIndex int, resolvers []string, wildcard WildcardInfo) (Answer, bool) {
 	fqdn := buildFQDN(word, domain)
 
-	// If the domain has a catch-all, do a quick IP-only check first.
-	// Same IPs as the catch-all → skip. Different IPs → full lookup.
+	var lastErr error
+	for attempt := 0; attempt <= maxTaskRetries; attempt++ {
+		if attempt > 0 {
+			delay := retryBaseDelay << (attempt - 1)
+			fmt.Printf("Retrying %s (attempt %d/%d) after %s\n", fqdn, attempt+1, maxTaskRetries+1, delay)
+			time.Sleep(delay)
+		}
+
+		resolver := pickResolver(resolvers, jobIndex+attempt*2)
+
+		records, err := lookupWithWildcard(fqdn, resolver, wildcard)
+		if err != nil {
+			lastErr = err
+			badResolvers[resolver]++ // increment the number of times the resolver has failed
+			continue
+		}
+		// Wildcard false positive or NXDOMAIN — not a transport error; do not retry.
+		if len(records) == 0 {
+			return Answer{}, false
+		}
+		return Answer{Domain: fqdn, Records: records}, true
+	}
+
+	fmt.Printf("Skipping %s after %d attempts: %v\n", fqdn, maxTaskRetries+1, lastErr)
+	return Answer{}, false
+}
+
+// lookupWithWildcard runs the A-record catch-all precheck when needed, then a
+// full lookup. A nil error with empty records means "not a hit" (NXDOMAIN or
+// wildcard match). A non-nil error is a transport failure worth retrying.
+func lookupWithWildcard(fqdn, resolver string, wildcard WildcardInfo) ([]Record, error) {
 	if wildcard.Detected {
 		aRecords, err := lookupA(fqdn, resolver)
 		if err != nil {
-			fmt.Printf("Skipping %s (A records precheck failed): %v\n", fqdn, err)
-			return Answer{}, false
+			return nil, err
 		}
 		if matchesWildcardA(wildcard, aRecords) {
-			return Answer{}, false
+			return nil, nil
 		}
 	}
-
-	records, err := lookup(fqdn, resolver)
-	if err != nil {
-		fmt.Printf("Skipping %s: %v\n", fqdn, err)
-		return Answer{}, false
-	}
-	if len(records) == 0 {
-		return Answer{}, false
-	}
-
-	return Answer{Domain: fqdn, Records: records}, true
+	return lookup(fqdn, resolver)
 }
 
 // loadWords combines words supplied directly and words read from a file.
@@ -217,9 +245,9 @@ func lookupA(fqdn string, resolver string) ([]Record, error) {
 
 // lookupAllTypes queries fqdn for the given DNS query types
 func lookupAllTypes(fqdn, resolver string, qtypes []uint16, logPrefix string) ([]Record, error) {
-	fmt.Println(logPrefix, fqdn)
+	fmt.Println(logPrefix, fqdn, "via", resolver)
 	client := new(dns.Client)
-	client.Timeout = 5 * time.Second // 5 second timeout per domain
+	client.Timeout = 3 * time.Second // 3 second timeout per domain
 
 	var records []Record
 	for _, qtype := range qtypes {
