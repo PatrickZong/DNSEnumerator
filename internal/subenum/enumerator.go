@@ -47,24 +47,39 @@ func Run(opts Options) ([]Answer, Stats, error) {
 		return nil, Stats{}, fmt.Errorf("the wordlist is empty")
 	}
 
+	// Check for a catch-all (*) before walking the wordlist.
+	wildcard, err := detectWildcard(opts.Domain, defaultResolver)
+	if err != nil {
+		return nil, Stats{}, err
+	}
+
 	var results []Answer
 
 	// Look up one candidate at a time. The threads option can be used here
 	// later when concurrency is added.
 	for _, word := range words {
-		// Build the FQDN for the current word
 		fqdn := buildFQDN(word, opts.Domain)
 
-		// Lookup DNS records for the FQDN (A, AAAA, CNAME, MX, TXT, NS).
+		// If the domain has a catch-all, do a quick IP-only check first.
+		// Same IPs as the catch-all → skip. Different IPs → full lookup.
+		if wildcard.Detected {
+			aRecords, err := lookupA(fqdn, defaultResolver)
+			if err != nil {
+				return nil, Stats{}, fmt.Errorf("A precheck for %s: %w", fqdn, err)
+			}
+			if matchesWildcardA(wildcard, aRecords) {
+				continue
+			}
+		}
+
 		records, err := lookup(fqdn, defaultResolver)
 		if err != nil {
 			return nil, Stats{}, fmt.Errorf("looking up %s: %w", fqdn, err)
 		}
-
-		// A candidate is a hit when it has at least one of the defined valid record types.
-		if len(records) > 0 {
-			results = append(results, Answer{Domain: fqdn, Records: records})
+		if len(records) == 0 {
+			continue
 		}
+		results = append(results, Answer{Domain: fqdn, Records: records})
 	}
 
 	// Stop timer and calculate elapsed time
@@ -141,12 +156,23 @@ var recordTypes = []uint16{
 // for every answer found, or an empty slice if none resolve (not an error —
 // a domain with no records just isn't a hit).
 func lookup(fqdn string, resolver string) ([]Record, error) {
-	fmt.Println("Looking up records for", fqdn)
+	return lookupAllTypes(fqdn, resolver, recordTypes, "Looking up records for")
+}
+
+// lookupA asks only for IP addresses (A records). Used for the catch-all
+// check and the quick filter before a full lookup.
+func lookupA(fqdn string, resolver string) ([]Record, error) {
+	return lookupAllTypes(fqdn, resolver, []uint16{dns.TypeA}, "A precheck for")
+}
+
+// lookupAllTypes queries fqdn for all DNS query types
+func lookupAllTypes(fqdn, resolver string, qtypes []uint16, logPrefix string) ([]Record, error) {
+	fmt.Println(logPrefix, fqdn)
 	client := new(dns.Client)
 	client.Timeout = 5 * time.Second // 5 second timeout per domain
 
 	var records []Record
-	for _, qtype := range recordTypes {
+	for _, qtype := range qtypes {
 		found, err := lookupType(client, fqdn, resolver, qtype)
 		if err != nil {
 			// TODO: Do not return error and stop entire process, just skip the domain
