@@ -2,6 +2,7 @@ package subenum
 
 import "testing"
 
+// TestRecordFingerprint_OrderIndependent checks fingerprints ignore record order.
 func TestRecordFingerprint_OrderIndependent(t *testing.T) {
 	a := []Record{
 		{Type: "A", Value: "1.2.3.4"},
@@ -16,6 +17,7 @@ func TestRecordFingerprint_OrderIndependent(t *testing.T) {
 	}
 }
 
+// TestRecordFingerprint_DifferentRecords checks distinct A sets produce distinct fingerprints.
 func TestRecordFingerprint_DifferentRecords(t *testing.T) {
 	a := []Record{{Type: "A", Value: "1.2.3.4"}}
 	b := []Record{{Type: "A", Value: "5.6.7.8"}}
@@ -24,6 +26,7 @@ func TestRecordFingerprint_DifferentRecords(t *testing.T) {
 	}
 }
 
+// TestMatchesWildcardA checks catch-all matching, non-matches, and empty/disabled cases.
 func TestMatchesWildcardA(t *testing.T) {
 	info := WildcardInfo{
 		Detected:     true,
@@ -44,6 +47,7 @@ func TestMatchesWildcardA(t *testing.T) {
 	}
 }
 
+// TestRandomLabel_Length checks random labels are 16-character hex strings.
 func TestRandomLabel_Length(t *testing.T) {
 	label, err := randomLabel()
 	if err != nil {

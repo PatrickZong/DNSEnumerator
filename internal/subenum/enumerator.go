@@ -66,6 +66,7 @@ const (
 	maxDepth       = 5
 )
 
+// Run performs multi-level subdomain enumeration and returns hits plus run stats
 func Run(opts Options) ([]Answer, Stats, error) {
 	// Start timer
 	start := time.Now()
