@@ -10,10 +10,6 @@ import (
 	"github.com/miekg/dns"
 )
 
-// defaultResolver is used if the user didn't provide their own resolver list.
-// 8.8.8.8 is Google's public DNS server.
-const defaultResolver = "8.8.8.8:53"
-
 // Record struct to store each record type and value
 type Record struct {
 	Type     string `json:"type"`               // A, AAAA, CNAME, MX, TXT, NS
@@ -47,8 +43,13 @@ func Run(opts Options) ([]Answer, Stats, error) {
 		return nil, Stats{}, fmt.Errorf("the wordlist is empty")
 	}
 
+	resolvers, err := loadResolvers(opts.ResolverListFile)
+	if err != nil {
+		return nil, Stats{}, err
+	}
+
 	// Check for a catch-all (*) before walking the wordlist.
-	wildcard, err := detectWildcard(opts.Domain, defaultResolver)
+	wildcard, err := detectWildcard(opts.Domain, resolvers[0])
 	if err != nil {
 		return nil, Stats{}, err
 	}
@@ -57,24 +58,26 @@ func Run(opts Options) ([]Answer, Stats, error) {
 
 	// Look up one candidate at a time. The threads option can be used here
 	// later when concurrency is added.
-	for _, word := range words {
+	for index, word := range words {
+		resolver := pickResolver(resolvers, index)
+		fmt.Println("Using resolver:", resolver)
 		fqdn := buildFQDN(word, opts.Domain)
 
 		// If the domain has a catch-all, do a quick IP-only check first.
 		// Same IPs as the catch-all → skip. Different IPs → full lookup.
 		if wildcard.Detected {
-			aRecords, err := lookupA(fqdn, defaultResolver)
+			aRecords, err := lookupA(fqdn, resolver)
 			if err != nil {
-				return nil, Stats{}, fmt.Errorf("A precheck for %s: %w", fqdn, err)
+				return nil, Stats{}, fmt.Errorf("A records precheck for %s: %w", fqdn, err)
 			}
 			if matchesWildcardA(wildcard, aRecords) {
 				continue
 			}
 		}
 
-		records, err := lookup(fqdn, defaultResolver)
+		records, err := lookup(fqdn, resolver)
 		if err != nil {
-			return nil, Stats{}, fmt.Errorf("looking up %s: %w", fqdn, err)
+			return nil, Stats{}, fmt.Errorf("looking up records for %s: %w", fqdn, err)
 		}
 		if len(records) == 0 {
 			continue
@@ -109,7 +112,7 @@ func loadWords(inlineWords, wordlistFile string) ([]string, error) {
 	if len(words) == 0 {
 		fmt.Println("No inline words provided")
 	} else {
-		fmt.Println("Inline words added:", words)
+		fmt.Println("Inline words added:", strings.Join(words, ", "))
 	}
 
 	if wordlistFile == "" {
@@ -159,10 +162,9 @@ func lookup(fqdn string, resolver string) ([]Record, error) {
 	return lookupAllTypes(fqdn, resolver, recordTypes, "Looking up records for")
 }
 
-// lookupA asks only for IP addresses (A records). Used for the catch-all
-// check and the quick filter before a full lookup.
+// lookupA queries only A records — used for catch-all check and prechecks.
 func lookupA(fqdn string, resolver string) ([]Record, error) {
-	return lookupAllTypes(fqdn, resolver, []uint16{dns.TypeA}, "A precheck for")
+	return lookupAllTypes(fqdn, resolver, []uint16{dns.TypeA}, "A records precheck for: ")
 }
 
 // lookupAllTypes queries fqdn for all DNS query types

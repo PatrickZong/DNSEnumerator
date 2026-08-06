@@ -8,7 +8,13 @@ import (
 
 // PrintResults writes a human-readable summary of answers to stdout.
 func PrintResults(results []Answer) {
-	fmt.Println("Results:")
+	fmt.Println("\nResults:")
+	fmt.Println("--------")
+	if len(results) == 0 {
+		fmt.Println("No valid subdomains found")
+		return
+	}
+
 	for _, result := range results {
 		fmt.Println("Domain:", result.Domain)
 		for _, record := range result.Records {
@@ -23,10 +29,12 @@ func PrintResults(results []Answer) {
 
 // PrintStats writes run statistics to stdout.
 func PrintStats(stats Stats) {
-	fmt.Println("Statistics:")
+	fmt.Println("\nStatistics:")
+	fmt.Println("-----------")
 	fmt.Println("Time taken:", stats.TimeTaken)
 	fmt.Println("Words processed:", stats.WordsProcessed)
 	fmt.Println("Hits found:", stats.HitsFound)
+	fmt.Println("-----------")
 }
 
 // WriteJSONFile stores answers as indented JSON for downstream consumers

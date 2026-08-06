@@ -59,7 +59,7 @@ func detectWildcard(domain, resolver string) (WildcardInfo, error) {
 		}
 	}
 
-	fmt.Println("Wildcard DNS detected; A precheck will skip catch-all matches")
+	fmt.Println("Wildcard DNS detected for: ", domain, "; A records precheck will skip catch-all matches")
 	return WildcardInfo{Detected: true, AFingerprint: first}, nil
 }
 
