@@ -13,10 +13,10 @@ import (
 
 // job - one wordlist entry to look up under a parent domain, with wildcard info
 type job struct {
-	index    int
-	word     string
-	parent   string
-	wildcard WildcardInfo
+	index    int          // index of the word in the wordlist
+	word     string       // word to look up
+	parent   string       // parent domain to look up under
+	wildcard WildcardInfo // wildcard info for the parent domain
 }
 
 // Record struct to store each record type and value
@@ -29,6 +29,7 @@ type Record struct {
 // Answer struct to store the results of the enumeration
 type Answer struct {
 	Domain  string   `json:"domain"`
+	Depth   int      `json:"depth"`
 	Records []Record `json:"records"`
 }
 
@@ -90,6 +91,7 @@ func Run(opts Options) ([]Answer, Stats, error) {
 	// Creates a map of seen domains to avoid duplicates
 	// Initialize with the root domain
 	seen := map[string]struct{}{opts.Domain: {}}
+	// All results from all levels
 	var results []Answer
 	wordsProcessed := 0
 
@@ -100,7 +102,7 @@ func Run(opts Options) ([]Answer, Stats, error) {
 
 		fmt.Printf("Depth %d/%d — enumerating %d parent(s)\n", level, depth, len(parents))
 
-		levelHits, err := runOneLevel(parents, words, threads, resolvers)
+		levelHits, err := runOneLevel(parents, words, threads, resolvers, level)
 		if err != nil {
 			return nil, Stats{}, err
 		}
@@ -117,6 +119,7 @@ func Run(opts Options) ([]Answer, Stats, error) {
 			seen[answer.Domain] = struct{}{}
 			// Adds the answer to the results
 			results = append(results, answer)
+			// If not at the deepest level, add the hit's domain to the next level's parents list
 			if level < depth {
 				nextParents = append(nextParents, answer.Domain)
 			}
@@ -137,7 +140,7 @@ func Run(opts Options) ([]Answer, Stats, error) {
 
 // runOneLevel brute-forces the wordlist under each parent in parallel.
 // Wildcard detection runs once per parent before its candidates are queued.
-func runOneLevel(parents, words []string, threads int, resolvers []string) ([]Answer, error) {
+func runOneLevel(parents, words []string, threads int, resolvers []string, level int) ([]Answer, error) {
 	// Per-parent catch-all fingerprint
 	wildcards := make(map[string]WildcardInfo, len(parents))
 	for _, parent := range parents {
@@ -149,6 +152,7 @@ func runOneLevel(parents, words []string, threads int, resolvers []string) ([]An
 	}
 
 	jobs := make(chan job)
+	// Channel workers writes answers to
 	hits := make(chan Answer)
 
 	// Fixed-size worker pool: each goroutine pulls jobs until the channel closes.
@@ -162,6 +166,7 @@ func runOneLevel(parents, words []string, threads int, resolvers []string) ([]An
 			// Waits for a job to be available on the jobs channel
 			for j := range jobs {
 				if answer, ok := task(j.word, j.parent, j.index, resolvers, j.wildcard); ok {
+					answer.Depth = level
 					// Sends the answer to the hits channel
 					hits <- answer
 				}
@@ -192,7 +197,9 @@ func runOneLevel(parents, words []string, threads int, resolvers []string) ([]An
 		close(hits)
 	}()
 
+	// Collects results from the hits channel
 	var levelHits []Answer
+	// Reads answers from the hits channel
 	for answer := range hits {
 		levelHits = append(levelHits, answer)
 	}

@@ -16,7 +16,7 @@ func PrintResults(results []Answer) {
 	}
 
 	for _, result := range results {
-		fmt.Println("Domain:", result.Domain)
+		fmt.Printf("Domain: %s (%d)\n", result.Domain, result.Depth)
 		for _, record := range result.Records {
 			fmt.Println("  - ", record.Type, "|", record.Value)
 			if record.Type == "MX" {
