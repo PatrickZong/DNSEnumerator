@@ -38,15 +38,21 @@ type Stats struct {
 	HitsFound      int
 }
 
+// recordTypes are the DNS types that count as a hit for a candidate subdomain.
+var recordTypes = []uint16{
+	dns.TypeA,
+	dns.TypeAAAA,
+	dns.TypeCNAME,
+	dns.TypeMX,
+	dns.TypeTXT,
+	dns.TypeNS,
+}
+
 // Max retries and delay between retries (up to 3 total tries)
 const (
 	maxTaskRetries = 2
 	retryBaseDelay = 150 * time.Millisecond
 )
-
-// badResolvers is a map of resolvers that have failed to resolve a domain
-// the value is the number of times the resolver has failed
-var badResolvers = make(map[string]int)
 
 func Run(opts Options) ([]Answer, Stats, error) {
 	// Start timer
@@ -144,7 +150,6 @@ func task(word, domain string, jobIndex int, resolvers []string, wildcard Wildca
 		records, err := lookupWithWildcard(fqdn, resolver, wildcard)
 		if err != nil {
 			lastErr = err
-			badResolvers[resolver]++ // increment the number of times the resolver has failed
 			continue
 		}
 		// Wildcard false positive or NXDOMAIN — not a transport error; do not retry.
@@ -159,14 +164,16 @@ func task(word, domain string, jobIndex int, resolvers []string, wildcard Wildca
 }
 
 // lookupWithWildcard runs the A-record catch-all precheck when needed, then a
-// full lookup. A nil error with empty records means "not a hit" (NXDOMAIN or
-// wildcard match). A non-nil error is a transport failure worth retrying.
+// full lookup. A nil means "not a hit" (NXDOMAIN or
+// wildcard match). A non-nil error is a transport failure - should retry
 func lookupWithWildcard(fqdn, resolver string, wildcard WildcardInfo) ([]Record, error) {
 	if wildcard.Detected {
+		// Run the A-record catch-all precheck
 		aRecords, err := lookupA(fqdn, resolver)
 		if err != nil {
 			return nil, err
 		}
+		// If the precheck matches wildcard, return nil (same fingerprint as wildcard - treated as no hit)
 		if matchesWildcardA(wildcard, aRecords) {
 			return nil, nil
 		}
@@ -220,20 +227,10 @@ func loadWords(inlineWords, wordlistFile string) ([]string, error) {
 	return words, nil
 }
 
-// recordTypes are the DNS types that count as a hit for a candidate subdomain.
-var recordTypes = []uint16{
-	dns.TypeA,
-	dns.TypeAAAA,
-	dns.TypeCNAME,
-	dns.TypeMX,
-	dns.TypeTXT,
-	dns.TypeNS,
-}
-
 // lookup queries fqdn for A, AAAA, CNAME, MX, TXT, and NS against the given
-// resolver (host:port form, e.g. "8.8.8.8:53"). It returns formatted records
-// for every answer found, or an empty slice if none resolve (not an error —
-// a domain with no records just isn't a hit).
+// resolver. It returns formatted records for every answer found,
+// or an empty slice if none resolve (not an error —
+// a domain with no records just isn't a hit). No error returned means no retry needed.
 func lookup(fqdn string, resolver string) ([]Record, error) {
 	return lookupAllTypes(fqdn, resolver, recordTypes, "Looking up records for")
 }

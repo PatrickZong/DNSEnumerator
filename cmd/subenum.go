@@ -90,8 +90,6 @@ func (c *CLI) InitDNSEnumCommand() {
 			subenum.PrintResults(results)
 			subenum.PrintStats(stats)
 
-			subenum.DisplayBadResolvers(subenum.ReturnBadResolvers())
-
 			// Write JSON file if outputFile is provided
 			if outputFile != "" {
 				if err := subenum.WriteJSONFile(results, outputFile); err != nil {
