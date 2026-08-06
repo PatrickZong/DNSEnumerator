@@ -35,6 +35,7 @@ func PrintStats(stats Stats) {
 	fmt.Println("Levels Recursed:", stats.Depth)
 	fmt.Println("Threads used:", stats.ThreadsUsed)
 	fmt.Println("Words processed:", stats.WordsProcessed)
+	fmt.Println("Candidates processed:", stats.CandidatesProcessed)
 	fmt.Println("Hits found:", stats.HitsFound)
 	fmt.Println("-----------")
 }

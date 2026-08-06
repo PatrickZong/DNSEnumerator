@@ -5,11 +5,15 @@ import (
 	"encoding/hex"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 )
 
 // Number of random subdomains to probe when checking for a wildcard DNS record.
 const wildcardProbeCount = 3
+
+// defaultRandomLabel is the default random label to use when generating a random label fails
+const defaultRandomLabel = "30v04u2094vu204uv204vun"
 
 // WildcardInfo holds the result of a wildcard DNS check. When Detected is true,
 // AFingerprint is the signature of A records returned for random probes;
@@ -30,13 +34,15 @@ func detectWildcard(domain, resolver string) (WildcardInfo, error) {
 	for i := 0; i < wildcardProbeCount; i++ {
 		label, err := randomLabel()
 		if err != nil {
-			return WildcardInfo{}, fmt.Errorf("generating random label: %w", err)
+			fmt.Println("Generating random label failed; using default:", err)
+			label = defaultRandomLabel + strconv.Itoa(i)
 		}
 
 		fqdn := buildFQDN(label, domain)
 		records, err := lookupA(fqdn, resolver)
 		if err != nil {
-			return WildcardInfo{}, fmt.Errorf("wildcard probe %s: %w", fqdn, err)
+			fmt.Println("Wildcard probe failed, skipping:", fqdn, err)
+			continue // don't abort all wildcard probes, just skip this one
 		}
 		if len(records) == 0 {
 			continue

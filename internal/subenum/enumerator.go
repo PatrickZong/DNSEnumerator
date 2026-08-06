@@ -19,7 +19,7 @@ type job struct {
 	wildcard WildcardInfo // wildcard info for the parent domain
 }
 
-// Record struct to store each record type and value
+// Record struct (a 'hit') to store each record type and value
 type Record struct {
 	Type     string `json:"type"`               // A, AAAA, CNAME, MX, TXT, NS
 	Value    string `json:"value"`              // IP, domain name, etc.
@@ -35,11 +35,12 @@ type Answer struct {
 
 // Stats struct to store the results of the enumeration
 type Stats struct {
-	TimeTaken      time.Duration
-	Depth          int
-	ThreadsUsed    int
-	WordsProcessed int
-	HitsFound      int
+	TimeTaken           time.Duration
+	Depth               int
+	ThreadsUsed         int
+	WordsProcessed      int
+	CandidatesProcessed int
+	HitsFound           int
 }
 
 // recordTypes are the DNS types that count as a hit for a candidate subdomain.
@@ -100,7 +101,7 @@ func Run(opts Options) ([]Answer, Stats, error) {
 	seen := map[string]struct{}{opts.Domain: {}}
 	// All results from all levels
 	var results []Answer
-	wordsProcessed := 0
+	candidatesProcessed := 0
 
 	for level := 1; level <= depth; level++ {
 		if len(parents) == 0 {
@@ -110,10 +111,13 @@ func Run(opts Options) ([]Answer, Stats, error) {
 		fmt.Printf("Depth %d/%d — enumerating %d parent(s)\n", level, depth, len(parents))
 
 		levelHits, err := runOneLevel(parents, words, threads, resolvers, level)
+		// If the level fails, log the error and break out of the loop instead of discarding
+		// all results found so far
 		if err != nil {
-			return nil, Stats{}, err
+			fmt.Printf("Level %d failed (%v); returning results found so far\n", level, err)
+			break // keep whatever's already in results, stop recursing further
 		}
-		wordsProcessed += len(words) * len(parents)
+		candidatesProcessed += len(words) * len(parents)
 
 		var nextParents []string
 		for _, answer := range levelHits {
@@ -136,11 +140,12 @@ func Run(opts Options) ([]Answer, Stats, error) {
 
 	elapsed := time.Since(start)
 	stats := Stats{
-		TimeTaken:      elapsed,
-		Depth:          depth,
-		ThreadsUsed:    threads,
-		WordsProcessed: wordsProcessed,
-		HitsFound:      len(results),
+		TimeTaken:           elapsed,
+		Depth:               depth,
+		ThreadsUsed:         threads,
+		WordsProcessed:      len(words),
+		CandidatesProcessed: candidatesProcessed,
+		HitsFound:           len(results),
 	}
 
 	return results, stats, nil
@@ -148,13 +153,17 @@ func Run(opts Options) ([]Answer, Stats, error) {
 
 // runOneLevel brute-forces the wordlist under each parent in parallel.
 // Wildcard detection runs once per parent before its candidates are queued.
+// If a wildcard probe fails, that parent is treated as having no catch-all
+// (prefer possible false positives over skipping real hits).
 func runOneLevel(parents, words []string, threads int, resolvers []string, level int) ([]Answer, error) {
 	// Per-parent catch-all fingerprint
 	wildcards := make(map[string]WildcardInfo, len(parents))
 	for _, parent := range parents {
 		wildcard, err := detectWildcard(parent, resolvers[0])
+		// If the wildcard detection fails, log the error and assume no wildcard match
 		if err != nil {
-			return nil, err
+			fmt.Printf("Wildcard detection failed for %s (%v); treating as no wildcard\n", parent, err)
+			wildcard = WildcardInfo{} // Detected=false — no catch-all filtering
 		}
 		wildcards[parent] = wildcard
 	}
@@ -269,8 +278,7 @@ func lookupWithWildcard(fqdn, resolver string, wildcard WildcardInfo) ([]Record,
 // Inline words may be separated by commas or whitespace. The file should
 // contain one word per line.
 func loadWords(inlineWords, wordlistFile string) ([]string, error) {
-	fmt.Println("Reading inline words...")
-
+	// words var contains all words from inlineWords and wordlistFile
 	// First populate words with inline words
 	words := strings.FieldsFunc(inlineWords, func(r rune) bool {
 		return r == ',' || r == ' '
@@ -278,8 +286,6 @@ func loadWords(inlineWords, wordlistFile string) ([]string, error) {
 
 	if len(words) == 0 {
 		fmt.Println("No inline words provided")
-	} else {
-		fmt.Println("Inline words added:", strings.Join(words, ", "))
 	}
 
 	if wordlistFile == "" {
@@ -287,7 +293,6 @@ func loadWords(inlineWords, wordlistFile string) ([]string, error) {
 		return words, nil
 	}
 
-	fmt.Println("Reading wordlist file...")
 	file, err := os.Open(wordlistFile)
 	if err != nil {
 		return nil, fmt.Errorf("opening wordlist file: %w", err)
@@ -362,12 +367,17 @@ func lookupType(client *dns.Client, fqdn, resolver string, qtype uint16) ([]Reco
 		return nil, err
 	}
 
-	// Rcode is the DNS response code. RcodeSuccess just means "the server
-	// answered without an error" — it does NOT mean records were found.
-	// NXDOMAIN (domain doesn't exist) shows up here too, and that's expected,
-	// not an error condition — it just means no hit.
-	if resp.Rcode != dns.RcodeSuccess {
+	// RcodeSuccess means the server answered without error — not that records exist.
+	// NXDOMAIN is a definitive "no such name" → empty result, don't retry.
+	// SERVFAIL/REFUSED/etc. are transient or resolver problems → error so task retries.
+	switch resp.Rcode {
+	case dns.RcodeSuccess:
+		// continue below
+	case dns.RcodeNameError:
 		return nil, nil
+	default:
+		return nil, fmt.Errorf("DNS %s for %s via %s: %s",
+			dns.TypeToString[qtype], fqdn, resolver, dns.RcodeToString[resp.Rcode])
 	}
 
 	var records []Record
