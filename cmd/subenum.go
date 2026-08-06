@@ -92,7 +92,7 @@ func (c *CLI) InitDNSEnumCommand() {
 
 			// Write JSON file if outputFile is provided
 			if outputFile != "" {
-				if err := subenum.WriteJSONFile(results, outputFile); err != nil {
+				if err := subenum.WriteJSONFile(results, stats, opts, outputFile); err != nil {
 					fmt.Printf("Error writing JSON output: %v\n", err)
 					return err
 				}

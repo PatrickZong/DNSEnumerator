@@ -38,8 +38,10 @@ type Answer struct {
 
 // Stats struct to store the results of the enumeration
 type Stats struct {
+	TimeStarted         time.Time
 	TimeTaken           time.Duration
-	LevelsRecursed      int
+	MaxDepth            int // configured max levels for this run (after clamping)
+	LevelsRecursed      int // actual levels recursed (could be less than MaxDepth if some parents failed)
 	ThreadsUsed         int
 	WordsProcessed      int
 	CandidatesProcessed int
@@ -145,7 +147,9 @@ func Run(opts Options) ([]Answer, Stats, error) {
 
 	elapsed := time.Since(start)
 	stats := Stats{
+		TimeStarted:         start.UTC(),
 		TimeTaken:           elapsed,
+		MaxDepth:            maxDepth,
 		LevelsRecursed:      levelsRecursed,
 		ThreadsUsed:         threads,
 		WordsProcessed:      len(words),

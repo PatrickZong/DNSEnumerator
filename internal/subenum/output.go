@@ -34,6 +34,7 @@ func PrintStats(stats Stats) {
 	fmt.Println("\nStatistics:")
 	fmt.Println("-----------")
 	fmt.Println("Time taken:", stats.TimeTaken)
+	fmt.Println("Max Depth:", stats.MaxDepth)
 	fmt.Println("Levels Recursed:", stats.LevelsRecursed)
 	fmt.Println("Threads used:", stats.ThreadsUsed)
 	fmt.Println("Words processed:", stats.WordsProcessed)
@@ -42,16 +43,46 @@ func PrintStats(stats Stats) {
 	fmt.Println("-----------")
 }
 
-// WriteJSONFile stores answers as indented JSON for downstream consumers
+// Output is the top-level JSON document written for downstream consumers
 // (e.g. a knowledge-graph import pipeline).
-func WriteJSONFile(results []Answer, filename string) error {
+type Output struct {
+	Domain              string    `json:"domain"`
+	MaxDepth            int       `json:"max_depth"`
+	LevelsRecursed      int       `json:"levels_recursed"`
+	ThreadsUsed         int       `json:"threads_used"`
+	WordsProcessed      int       `json:"words_processed"`
+	CandidatesProcessed int       `json:"candidates_processed"`
+	HitsFound           int       `json:"hits_found"`
+	TimeStarted         time.Time `json:"time_started"`
+	TimeTaken           string    `json:"time_taken"`
+	WordlistFile        string    `json:"wordlist_file,omitempty"`
+	ResolverListFile    string    `json:"resolver_list_file,omitempty"`
+	Results             []Answer  `json:"results"`
+}
+
+// WriteJSONFile stores run metadata and answers as indented JSON.
+func WriteJSONFile(results []Answer, stats Stats, opts Options, filename string) error {
 	if filename == "" {
 		fmt.Println("No filename provided, defaulting to 'results.json'")
 		filename = "results.json"
 	}
 
-	jsonData, err := json.MarshalIndent(results, "", "  ")
+	outputData := Output{
+		Domain:              opts.Domain,
+		MaxDepth:            stats.MaxDepth,
+		LevelsRecursed:      stats.LevelsRecursed,
+		ThreadsUsed:         stats.ThreadsUsed,
+		WordsProcessed:      stats.WordsProcessed,
+		CandidatesProcessed: stats.CandidatesProcessed,
+		HitsFound:           stats.HitsFound,
+		TimeStarted:         stats.TimeStarted,
+		TimeTaken:           stats.TimeTaken.String(),
+		WordlistFile:        opts.WordlistFile,
+		ResolverListFile:    opts.ResolverListFile,
+		Results:             results,
+	}
 
+	jsonData, err := json.MarshalIndent(outputData, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshaling results to JSON: %w", err)
 	}
