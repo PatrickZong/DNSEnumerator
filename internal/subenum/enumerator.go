@@ -68,7 +68,8 @@ func Run(opts Options) ([]Answer, Stats, error) {
 		if wildcard.Detected {
 			aRecords, err := lookupA(fqdn, resolver)
 			if err != nil {
-				return nil, Stats{}, fmt.Errorf("A records precheck for %s: %w", fqdn, err)
+				fmt.Printf("Skipping %s (A precheck failed): %v\n", fqdn, err)
+				continue
 			}
 			if matchesWildcardA(wildcard, aRecords) {
 				continue
@@ -77,7 +78,8 @@ func Run(opts Options) ([]Answer, Stats, error) {
 
 		records, err := lookup(fqdn, resolver)
 		if err != nil {
-			return nil, Stats{}, fmt.Errorf("looking up records for %s: %w", fqdn, err)
+			fmt.Printf("Skipping %s: %v\n", fqdn, err)
+			continue
 		}
 		if len(records) == 0 {
 			continue
@@ -167,7 +169,7 @@ func lookupA(fqdn string, resolver string) ([]Record, error) {
 	return lookupAllTypes(fqdn, resolver, []uint16{dns.TypeA}, "A records precheck for: ")
 }
 
-// lookupAllTypes queries fqdn for all DNS query types
+// lookupAllTypes queries fqdn for the given DNS query types
 func lookupAllTypes(fqdn, resolver string, qtypes []uint16, logPrefix string) ([]Record, error) {
 	fmt.Println(logPrefix, fqdn)
 	client := new(dns.Client)
@@ -177,7 +179,6 @@ func lookupAllTypes(fqdn, resolver string, qtypes []uint16, logPrefix string) ([
 	for _, qtype := range qtypes {
 		found, err := lookupType(client, fqdn, resolver, qtype)
 		if err != nil {
-			// TODO: Do not return error and stop entire process, just skip the domain
 			return nil, err
 		}
 		records = append(records, found...)
@@ -203,7 +204,6 @@ func lookupType(client *dns.Client, fqdn, resolver string, qtype uint16) ([]Reco
 	// value (round-trip time) isn't needed here, so it's discarded.
 	resp, _, err := client.Exchange(msg, resolver)
 	if err != nil {
-		// TODO: Do not return error and stop entire process, just skip the domain
 		return nil, err
 	}
 
