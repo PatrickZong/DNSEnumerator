@@ -5,10 +5,17 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/miekg/dns"
 )
+
+// job is one wordlist entry to look up.
+type job struct {
+	index int
+	word  string
+}
 
 // Record struct to store each record type and value
 type Record struct {
@@ -26,6 +33,7 @@ type Answer struct {
 // Stats struct to store the results of the enumeration
 type Stats struct {
 	TimeTaken      time.Duration
+	ThreadsUsed    int
 	WordsProcessed int
 	HitsFound      int
 }
@@ -54,50 +62,88 @@ func Run(opts Options) ([]Answer, Stats, error) {
 		return nil, Stats{}, err
 	}
 
-	var results []Answer
-
-	// Look up one candidate at a time. The threads option can be used here
-	// later when concurrency is added.
-	for index, word := range words {
-		resolver := pickResolver(resolvers, index)
-		fmt.Println("Using resolver:", resolver)
-		fqdn := buildFQDN(word, opts.Domain)
-
-		// If the domain has a catch-all, do a quick IP-only check first.
-		// Same IPs as the catch-all → skip. Different IPs → full lookup.
-		if wildcard.Detected {
-			aRecords, err := lookupA(fqdn, resolver)
-			if err != nil {
-				fmt.Printf("Skipping %s (A precheck failed): %v\n", fqdn, err)
-				continue
-			}
-			if matchesWildcardA(wildcard, aRecords) {
-				continue
-			}
-		}
-
-		records, err := lookup(fqdn, resolver)
-		if err != nil {
-			fmt.Printf("Skipping %s: %v\n", fqdn, err)
-			continue
-		}
-		if len(records) == 0 {
-			continue
-		}
-		results = append(results, Answer{Domain: fqdn, Records: records})
+	threads := opts.Threads
+	if threads <= 0 {
+		threads = 1
 	}
 
-	// Stop timer and calculate elapsed time
-	elapsed := time.Since(start)
+	jobs := make(chan job)
+	hits := make(chan Answer)
 
-	// Build stats struct
+	var wg sync.WaitGroup
+
+	for i := 0; i < threads; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range jobs {
+				resolver := pickResolver(resolvers, j.index)
+				if answer, ok := task(j.word, opts.Domain, resolver, wildcard); ok {
+					hits <- answer
+				}
+			}
+		}()
+	}
+
+	// Send jobs to the workers
+	go func() {
+		for i, word := range words {
+			jobs <- job{index: i, word: word}
+		}
+		close(jobs)
+	}()
+
+	// Close the hits channel when all workers are done
+	go func() {
+		wg.Wait()
+		close(hits)
+	}()
+
+	var results []Answer
+	for answer := range hits {
+		results = append(results, answer)
+	}
+
+	elapsed := time.Since(start)
 	stats := Stats{
 		TimeTaken:      elapsed,
+		ThreadsUsed:    threads,
 		WordsProcessed: len(words),
 		HitsFound:      len(results),
 	}
 
 	return results, stats, nil
+}
+
+// task looks up one word under domain. ok is true when records were found
+// and the answer was not a wildcard false positive.
+func task(word, domain, resolver string, wildcard WildcardInfo) (Answer, bool) {
+	fmt.Println("Using resolver:", resolver)
+	fqdn := buildFQDN(word, domain)
+
+	// If the domain has a catch-all, do a quick IP-only check first.
+	// Same IPs as the catch-all → skip. Different IPs → full lookup.
+	if wildcard.Detected {
+		aRecords, err := lookupA(fqdn, resolver)
+		if err != nil {
+			fmt.Printf("Skipping %s (A records precheck failed): %v\n", fqdn, err)
+			return Answer{}, false
+		}
+		if matchesWildcardA(wildcard, aRecords) {
+			return Answer{}, false
+		}
+	}
+
+	records, err := lookup(fqdn, resolver)
+	if err != nil {
+		fmt.Printf("Skipping %s: %v\n", fqdn, err)
+		return Answer{}, false
+	}
+	if len(records) == 0 {
+		return Answer{}, false
+	}
+
+	return Answer{Domain: fqdn, Records: records}, true
 }
 
 // loadWords combines words supplied directly and words read from a file.

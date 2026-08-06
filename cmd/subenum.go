@@ -109,9 +109,9 @@ func (c *CLI) InitDNSEnumCommand() {
 	subenumCmd.Flags().String("wordlistFile", "configs/discover/dns/subdomain/wordlist-test.txt", "Path to the subdomain wordlist file")
 	subenumCmd.Flags().String("resolverListFile", "", "Path to the resolver list file (if no file is provided, resolver defaults to 8.8.8.8:53 - Google)")
 	subenumCmd.Flags().Int("depth", 1, "The depth of the enumeration")
-	subenumCmd.Flags().Int("threads", 10, "The number of threads to use")
+	subenumCmd.Flags().Int("threads", 1, "The number of threads to use (default is 1 - no concurrency)")
 	// Empty default via NoOptDefVal
-	subenumCmd.Flags().String("outputFile", "", "Write JSON results to a file (default path if flag is set with no value)")
+	subenumCmd.Flags().String("outputFile", "", "Write JSON results to a file (default path if flag is set with no value is results.json)")
 	subenumCmd.Flags().Lookup("outputFile").NoOptDefVal = "results.json"
 
 	_ = subenumCmd.MarkFlagRequired("domain")

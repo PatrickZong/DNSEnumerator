@@ -32,6 +32,7 @@ func PrintStats(stats Stats) {
 	fmt.Println("\nStatistics:")
 	fmt.Println("-----------")
 	fmt.Println("Time taken:", stats.TimeTaken)
+	fmt.Println("Threads used:", stats.ThreadsUsed)
 	fmt.Println("Words processed:", stats.WordsProcessed)
 	fmt.Println("Hits found:", stats.HitsFound)
 	fmt.Println("-----------")
