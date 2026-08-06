@@ -36,6 +36,7 @@ type Answer struct {
 // Stats struct to store the results of the enumeration
 type Stats struct {
 	TimeTaken      time.Duration
+	Depth          int
 	ThreadsUsed    int
 	WordsProcessed int
 	HitsFound      int
@@ -52,9 +53,11 @@ var recordTypes = []uint16{
 }
 
 // Max retries and delay between retries (up to 3 total tries)
+// maxDepth caps recursive enumeration levels
 const (
 	maxTaskRetries = 2
 	retryBaseDelay = 150 * time.Millisecond
+	maxDepth       = 5
 )
 
 func Run(opts Options) ([]Answer, Stats, error) {
@@ -83,6 +86,10 @@ func Run(opts Options) ([]Answer, Stats, error) {
 	depth := opts.Depth
 	if depth <= 0 {
 		depth = 1
+	}
+	if depth > maxDepth {
+		fmt.Printf("Depth %d exceeds max of %d; capping to %d\n", depth, maxDepth, maxDepth)
+		depth = maxDepth
 	}
 
 	// Level-by-level (BFS): depth 1 enumerates under the root; each later
@@ -130,6 +137,7 @@ func Run(opts Options) ([]Answer, Stats, error) {
 	elapsed := time.Since(start)
 	stats := Stats{
 		TimeTaken:      elapsed,
+		Depth:          depth,
 		ThreadsUsed:    threads,
 		WordsProcessed: wordsProcessed,
 		HitsFound:      len(results),
