@@ -2,7 +2,6 @@ package subenum
 
 import "testing"
 
-// TestRecordFingerprint_OrderIndependent checks fingerprints ignore record order.
 func TestRecordFingerprint_OrderIndependent(t *testing.T) {
 	a := []Record{
 		{Type: "A", Value: "1.2.3.4"},
@@ -17,7 +16,6 @@ func TestRecordFingerprint_OrderIndependent(t *testing.T) {
 	}
 }
 
-// TestRecordFingerprint_DifferentRecords checks distinct A sets produce distinct fingerprints.
 func TestRecordFingerprint_DifferentRecords(t *testing.T) {
 	a := []Record{{Type: "A", Value: "1.2.3.4"}}
 	b := []Record{{Type: "A", Value: "5.6.7.8"}}
@@ -26,7 +24,6 @@ func TestRecordFingerprint_DifferentRecords(t *testing.T) {
 	}
 }
 
-// TestRecordFingerprint_IncludesMXPriority checks MX priority is part of the fingerprint.
 func TestRecordFingerprint_IncludesMXPriority(t *testing.T) {
 	a := []Record{{Type: "MX", Value: "mail.example.com.", Priority: 10}}
 	b := []Record{{Type: "MX", Value: "mail.example.com.", Priority: 20}}
@@ -35,14 +32,12 @@ func TestRecordFingerprint_IncludesMXPriority(t *testing.T) {
 	}
 }
 
-// TestRecordFingerprint_Empty is stable for an empty record set.
 func TestRecordFingerprint_Empty(t *testing.T) {
 	if got := recordFingerprint(nil); got != "" {
 		t.Fatalf("got %q, want empty", got)
 	}
 }
 
-// TestMatchesWildcardA checks catch-all matching, non-matches, and empty/disabled cases.
 func TestMatchesWildcardA(t *testing.T) {
 	info := WildcardInfo{
 		Detected:     true,
@@ -63,7 +58,6 @@ func TestMatchesWildcardA(t *testing.T) {
 	}
 }
 
-// TestRandomLabel_Length checks random labels are 16-character hex strings.
 func TestRandomLabel_Length(t *testing.T) {
 	label, err := randomLabel()
 	if err != nil {
@@ -74,7 +68,6 @@ func TestRandomLabel_Length(t *testing.T) {
 	}
 }
 
-// TestRandomLabel_Uniqueish checks consecutive labels usually differ.
 func TestRandomLabel_Uniqueish(t *testing.T) {
 	a, err := randomLabel()
 	if err != nil {

@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// TestNormalizeResolver checks host-only addresses get port 53 and host:port is kept.
 func TestNormalizeResolver(t *testing.T) {
 	tests := []struct {
 		in, want string
@@ -23,7 +22,6 @@ func TestNormalizeResolver(t *testing.T) {
 	}
 }
 
-// TestPickResolver checks round-robin selection and empty-list fallback.
 func TestPickResolver(t *testing.T) {
 	resolvers := []string{"8.8.8.8:53", "1.1.1.1:53", "9.9.9.9:53"}
 
@@ -41,7 +39,6 @@ func TestPickResolver(t *testing.T) {
 	}
 }
 
-// TestLoadResolvers_EmptyPathUsesDefault checks the no-file fallback.
 func TestLoadResolvers_EmptyPathUsesDefault(t *testing.T) {
 	got, err := loadResolvers("")
 	if err != nil {
@@ -52,7 +49,6 @@ func TestLoadResolvers_EmptyPathUsesDefault(t *testing.T) {
 	}
 }
 
-// TestLoadResolvers_File parses hosts, skips comments/blanks, and normalizes ports.
 func TestLoadResolvers_File(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "resolvers.txt")
 	content := "# comment\n\n8.8.8.8\n1.1.1.1:53\n  \n# another\n9.9.9.9\n"
@@ -75,7 +71,6 @@ func TestLoadResolvers_File(t *testing.T) {
 	}
 }
 
-// TestLoadResolvers_CommentsOnlyFallsBackToDefault checks an empty effective list.
 func TestLoadResolvers_CommentsOnlyFallsBackToDefault(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "resolvers.txt")
 	if err := os.WriteFile(path, []byte("# only comments\n\n"), 0644); err != nil {
@@ -91,7 +86,6 @@ func TestLoadResolvers_CommentsOnlyFallsBackToDefault(t *testing.T) {
 	}
 }
 
-// TestLoadResolvers_MissingFile returns an error.
 func TestLoadResolvers_MissingFile(t *testing.T) {
 	_, err := loadResolvers(filepath.Join(t.TempDir(), "missing.txt"))
 	if err == nil {

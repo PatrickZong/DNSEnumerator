@@ -23,7 +23,7 @@ type job struct {
 type Record struct {
 	Type     string `json:"type"`               // A, AAAA, CNAME, MX, TXT, NS
 	Value    string `json:"value"`              // IP, domain name, etc.
-	Priority int    `json:"priority,omitempty"` // only for MX records
+	Priority int    `json:"priority,omitempty"` // MX records only
 }
 
 // Answer struct to store the results of the enumeration
@@ -40,8 +40,8 @@ type Answer struct {
 type Stats struct {
 	TimeStarted         time.Time
 	TimeTaken           time.Duration
-	MaxDepth            int // configured max levels for this run (after clamping)
-	LevelsRecursed      int // actual levels recursed (could be less than MaxDepth if some parents failed)
+	MaxDepth            int // configured max after clamping
+	LevelsRecursed      int // levels actually completed
 	ThreadsUsed         int
 	WordsProcessed      int
 	CandidatesProcessed int
@@ -66,9 +66,8 @@ const (
 	maxDepth       = 5
 )
 
-// Run performs multi-level subdomain enumeration and returns hits plus run stats
+// Run enumerates subdomains level-by-level and returns hits plus stats.
 func Run(opts Options) ([]Answer, Stats, error) {
-	// Start timer
 	start := time.Now()
 
 	words, err := loadWords(opts.Wordlist, opts.WordlistFile)
@@ -99,8 +98,7 @@ func Run(opts Options) ([]Answer, Stats, error) {
 		depth = maxDepth
 	}
 
-	// Level-by-level (BFS): depth 1 enumerates under the root; each later
-	// level reuses the same wordlist under every hit from the previous level.
+	// BFS (level-by-level): level 1 under the root; later levels reuse the wordlist under prior hits.
 	parents := []string{opts.Domain}
 	// Creates a map of seen domains to avoid duplicates
 	// Initialize with the root domain
@@ -161,10 +159,8 @@ func Run(opts Options) ([]Answer, Stats, error) {
 	return results, stats, nil
 }
 
-// runOneLevel brute-forces the wordlist under each parent in parallel.
-// Wildcard detection runs once per parent before its candidates are queued.
-// If a wildcard probe fails, that parent is treated as having no catch-all
-// (prefer possible false positives over skipping real hits).
+// runOneLevel brute-forces the wordlist under each parent. Wildcard detection
+// runs once per parent; probe failure means no catch-all filtering for that parent.
 func runOneLevel(parents, words []string, threads int, resolvers []string, level int) ([]Answer, error) {
 	// Per-parent catch-all fingerprint
 	wildcards := make(map[string]WildcardInfo, len(parents))
@@ -233,10 +229,8 @@ func runOneLevel(parents, words []string, threads int, resolvers []string, level
 	return levelHits, nil
 }
 
-// task looks up one word under (parent) domain. ok is true if records are found
-// and the answer was not a wildcard false positive. Failures are
-// retried up to maxTaskRetries times with exponential backoff, rotating to
-// the next resolver when possible.
+// task looks up one candidate. Retries transport failures with backoff and
+// resolver rotation; NXDOMAIN / wildcard matches are not retried.
 func task(word, domain string, jobIndex int, resolvers []string, wildcard WildcardInfo) (Answer, bool) {
 	fqdn := buildFQDN(word, domain)
 
@@ -290,9 +284,7 @@ func lookupWithWildcard(fqdn, resolver string, wildcard WildcardInfo) ([]Record,
 	return lookup(fqdn, resolver)
 }
 
-// loadWords combines words supplied directly and words read from a file.
-// Inline words may be separated by commas or whitespace. The file should
-// contain one word per line.
+// loadWords merges inline words (comma/space separated) with an optional file (one word per line).
 func loadWords(inlineWords, wordlistFile string) ([]string, error) {
 	// words var contains all words from inlineWords and wordlistFile
 	// First populate words with inline words

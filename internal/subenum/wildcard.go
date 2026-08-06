@@ -15,18 +15,15 @@ const wildcardProbeCount = 3
 // defaultRandomLabel is the default random label to use when generating a random label fails
 const defaultRandomLabel = "30v04u2094vu204uv204vun"
 
-// WildcardInfo holds the result of a wildcard DNS check. When Detected is true,
-// AFingerprint is the signature of A records returned for random probes;
-// candidates whose A answers match it are skipped without a full lookup.
+// WildcardInfo is the catch-all fingerprint for a parent. When Detected is true,
+// candidates whose A answers match AFingerprint are skipped.
 type WildcardInfo struct {
 	Detected     bool
 	AFingerprint string
 }
 
-// detectWildcard tries a few random, made-up subdomain names under domain and
-// asks only for A records. If at least two of those names come
-// back with an IP, and they all come back with the same IPs, assume the domain has a wildcard (*).
-// domain as having a catch-all wildcard (*).
+// detectWildcard probes random labels under domain. If ≥2 resolve to the same
+// A set, treat the parent as having a wildcard (*).
 func detectWildcard(domain, resolver string) (WildcardInfo, error) {
 	fmt.Println("Checking for wildcard DNS on", domain)
 

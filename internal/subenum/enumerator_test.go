@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// TestLookup_KnownDomain checks that a well-known domain returns at least one DNS record.
 func TestLookup_KnownDomain(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping network test in short mode")
@@ -23,7 +22,6 @@ func TestLookup_KnownDomain(t *testing.T) {
 	t.Logf("google.com resolved to: %v", records)
 }
 
-// TestLookup_NonexistentDomain checks that NXDOMAIN yields no records and no error.
 func TestLookup_NonexistentDomain(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping network test in short mode")
@@ -37,7 +35,6 @@ func TestLookup_NonexistentDomain(t *testing.T) {
 	}
 }
 
-// TestLookupA_KnownDomain checks A-only lookup returns A records when present.
 func TestLookupA_KnownDomain(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping network test in short mode")
@@ -56,7 +53,6 @@ func TestLookupA_KnownDomain(t *testing.T) {
 	}
 }
 
-// TestRun_EmptyWordlist returns an error without enumerating.
 func TestRun_EmptyWordlist(t *testing.T) {
 	_, _, err := Run(Options{Domain: "example.com", Wordlist: "", WordlistFile: ""})
 	if err == nil {
@@ -67,7 +63,6 @@ func TestRun_EmptyWordlist(t *testing.T) {
 	}
 }
 
-// TestRun_MissingWordlistFile returns an error.
 func TestRun_MissingWordlistFile(t *testing.T) {
 	_, _, err := Run(Options{
 		Domain:       "example.com",
@@ -78,7 +73,6 @@ func TestRun_MissingWordlistFile(t *testing.T) {
 	}
 }
 
-// TestRun_NoHitsStopsAfterLevelOne verifies recursion stops when nothing is found.
 func TestRun_NoHitsStopsAfterLevelOne(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping network test in short mode")
@@ -119,7 +113,6 @@ func TestRun_NoHitsStopsAfterLevelOne(t *testing.T) {
 	}
 }
 
-// TestRun_DepthAndThreadsClamping checks defaults and max-depth cap.
 func TestRun_DepthAndThreadsClamping(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping network test in short mode")
@@ -159,7 +152,6 @@ func TestRun_DepthAndThreadsClamping(t *testing.T) {
 	}
 }
 
-// TestRun_FindsKnownSubdomains exercises the full loop against a real domain.
 func TestRun_FindsKnownSubdomains(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping network test in short mode")
@@ -205,7 +197,6 @@ func TestRun_FindsKnownSubdomains(t *testing.T) {
 	}
 }
 
-// TestRun_RecursesIntoDiscoveredParents checks depth>1 walks under hits.
 func TestRun_RecursesIntoDiscoveredParents(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping network test in short mode")
@@ -253,7 +244,6 @@ func TestRun_RecursesIntoDiscoveredParents(t *testing.T) {
 		len(results), depth1, depth2, stats.LevelsRecursed, stats.CandidatesProcessed)
 }
 
-// TestRun_DedupesDomains ensures the same FQDN is not reported twice.
 func TestRun_DedupesDomains(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping network test in short mode")
@@ -280,7 +270,6 @@ func TestRun_DedupesDomains(t *testing.T) {
 	}
 }
 
-// TestTask_MissReturnsFalse checks NXDOMAIN candidates are not hits.
 func TestTask_MissReturnsFalse(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping network test in short mode")
@@ -291,7 +280,6 @@ func TestTask_MissReturnsFalse(t *testing.T) {
 	}
 }
 
-// TestTask_HitReturnsAnswer checks a known subdomain becomes an Answer.
 func TestTask_HitReturnsAnswer(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping network test in short mode")
@@ -314,7 +302,6 @@ func TestTask_HitReturnsAnswer(t *testing.T) {
 	}
 }
 
-// TestDetectWildcard_NonWildcardDomain typically finds no catch-all on google.com.
 func TestDetectWildcard_NonWildcardDomain(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping network test in short mode")
@@ -328,7 +315,6 @@ func TestDetectWildcard_NonWildcardDomain(t *testing.T) {
 	}
 }
 
-// TestRun_WordlistFile integrates loadWords file path through Run.
 func TestRun_WordlistFile(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping network test in short mode")
