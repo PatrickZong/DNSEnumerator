@@ -89,6 +89,15 @@ func (c *CLI) InitDNSEnumCommand() {
 
 			subenum.PrintResults(results)
 			subenum.PrintStats(stats)
+
+			// Write JSON file if outputFile is provided
+			if outputFile != "" {
+				if err := subenum.WriteJSONFile(results, outputFile); err != nil {
+					fmt.Printf("Error writing JSON output: %v\n", err)
+					return err
+				}
+			}
+
 			return nil
 		},
 	}
@@ -101,7 +110,9 @@ func (c *CLI) InitDNSEnumCommand() {
 	subenumCmd.Flags().String("resolverListFile", "", "Path to the resolver list file")
 	subenumCmd.Flags().Int("depth", 1, "The depth of the enumeration")
 	subenumCmd.Flags().Int("threads", 10, "The number of threads to use")
-	subenumCmd.Flags().String("outputFile", "results.txt", "Path to the output file")
+	// Empty default via NoOptDefVal
+	subenumCmd.Flags().String("outputFile", "", "Write JSON results to a file (default path if flag is set with no value)")
+	subenumCmd.Flags().Lookup("outputFile").NoOptDefVal = "results.json"
 
 	_ = subenumCmd.MarkFlagRequired("domain")
 
