@@ -150,7 +150,7 @@ func Run(opts Options) ([]Answer, Stats, error) {
 	stats := Stats{
 		TimeStarted:         start.UTC(),
 		TimeTaken:           elapsed,
-		MaxDepth:            maxDepth,
+		MaxDepth:            depth,
 		LevelsRecursed:      levelsRecursed,
 		ThreadsUsed:         threads,
 		WordsProcessed:      len(words),

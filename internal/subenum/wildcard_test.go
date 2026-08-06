@@ -26,6 +26,22 @@ func TestRecordFingerprint_DifferentRecords(t *testing.T) {
 	}
 }
 
+// TestRecordFingerprint_IncludesMXPriority checks MX priority is part of the fingerprint.
+func TestRecordFingerprint_IncludesMXPriority(t *testing.T) {
+	a := []Record{{Type: "MX", Value: "mail.example.com.", Priority: 10}}
+	b := []Record{{Type: "MX", Value: "mail.example.com.", Priority: 20}}
+	if recordFingerprint(a) == recordFingerprint(b) {
+		t.Fatal("expected different fingerprints when MX priority differs")
+	}
+}
+
+// TestRecordFingerprint_Empty is stable for an empty record set.
+func TestRecordFingerprint_Empty(t *testing.T) {
+	if got := recordFingerprint(nil); got != "" {
+		t.Fatalf("got %q, want empty", got)
+	}
+}
+
 // TestMatchesWildcardA checks catch-all matching, non-matches, and empty/disabled cases.
 func TestMatchesWildcardA(t *testing.T) {
 	info := WildcardInfo{
@@ -55,5 +71,20 @@ func TestRandomLabel_Length(t *testing.T) {
 	}
 	if len(label) != 16 {
 		t.Fatalf("expected 16-char hex label, got %q (len %d)", label, len(label))
+	}
+}
+
+// TestRandomLabel_Uniqueish checks consecutive labels usually differ.
+func TestRandomLabel_Uniqueish(t *testing.T) {
+	a, err := randomLabel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := randomLabel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a == b {
+		t.Fatalf("expected distinct labels, both %q", a)
 	}
 }
