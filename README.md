@@ -2,6 +2,8 @@
 
 A Go CLI for DNS subdomain enumeration and discovery, built with Cobra.
 
+The project scaffolding (Cobra CLI structure, godel and Docker setup) started from a Go/Cobra CLI starter template.
+
 ## Prerequisites
 
 - **Go 1.24.2 or later** - [Download](https://go.dev/dl/)
@@ -25,14 +27,35 @@ cd DNSEnumerator
 This is the fastest way to test your changes. Go will compile and run the code for you automatically:
 
 ```bash
-go run main.go hello --name "World"
+go run main.go subenum --domain example.com --wordlist "www,mail,api"
 ```
 
 **When to use this:** Testing changes quickly during development. No need to build a binary first.
 
 **Output:**
 ```bash
-Hello, World!
+Enumerating subdomains for example.com
+...
+Results:
+--------
+Domain: www.example.com (1)
+Parent Domain: example.com | Resolver: 8.8.8.8:53 | Timestamp: 2026-12-11T08:18:14Z (UTC)
+  -  A | 172.66.147.243
+  -  A | 104.20.23.154
+  -  AAAA | 2606:4700:10::6814:179a
+  -  AAAA | 2606:4700:10::ac42:93f3
+--------------------------------
+
+Statistics:
+-----------
+Time taken: 378.5028ms
+Max Depth: 1
+Levels Recursed: 1
+Threads used: 1
+Words processed: 3
+Candidates processed: 3
+Hits found: 1
+-----------
 ```
 
 #### Option 2: Build with godelw (Recommended for Testing)
@@ -63,11 +86,11 @@ On Windows with AMD64:
 **To run it:**
 ```bash
 # Mac Apple Silicon example
-./out/build/dnsenumerator/0.0.0.dirty/darwin-arm64/dnsenumerator hello --name "Test"
+./out/build/dnsenumerator/0.0.0.dirty/darwin-arm64/dnsenumerator subenum --domain example.com
 
 # Or navigate to the directory
 cd ./out/build/dnsenumerator/0.0.0.dirty/darwin-arm64/
-./dnsenumerator hello --name "Test"
+./dnsenumerator subenum --domain example.com
 ```
 
 **When to use this:** When you want to create a production-ready binary with proper versioning and test it locally. This also builds for multiple platforms at once!
@@ -84,7 +107,7 @@ This creates a binary named `dnsenumerator` in the current directory.
 
 **To run it:**
 ```bash
-./dnsenumerator hello --name "Test"
+./dnsenumerator subenum --domain example.com
 ```
 
 **When to use this:** If you're comfortable with Go and want direct control over the build process.
@@ -106,7 +129,7 @@ Once you have a binary (from any build method above), you can explore all availa
 ```bash
 ./dnsenumerator help
 ./dnsenumerator version
-./dnsenumerator hello --name "YourName"
+./dnsenumerator subenum --domain example.com
 ```
 
 **Note:** If you used `./godelw build`, find the binary at:
@@ -173,14 +196,35 @@ docker run --rm dnsenumerator:local help
 # Display version
 docker run --rm dnsenumerator:local version
 
-# Run the hello command
-docker run --rm dnsenumerator:local hello --name "Docker User"
+# Run subdomain enumeration (the image has no configs/ folder, so pass words inline)
+docker run --rm dnsenumerator:local subenum --domain example.com --wordlist "www,mail,api" --wordlistFile ""
 ```
 
 **Example output:**
 ```bash
-$ docker run --rm dnsenumerator:local hello --name "Docker User"
-Hello, Docker User!
+$ docker run --rm dnsenumerator:local subenum --domain example.com --wordlist "www,mail,api" --wordlistFile ""
+Enumerating subdomains for example.com
+...
+Results:
+--------
+Domain: www.example.com (1)
+Parent Domain: example.com | Resolver: 8.8.8.8:53 | Timestamp: 2026-12-11T08:18:14Z (UTC)
+  -  A | 172.66.147.243
+  -  A | 104.20.23.154
+  -  AAAA | 2606:4700:10::6814:179a
+  -  AAAA | 2606:4700:10::ac42:93f3
+--------------------------------
+
+Statistics:
+-----------
+Time taken: 378.5028ms
+Max Depth: 1
+Levels Recursed: 1
+Threads used: 1
+Words processed: 3
+Candidates processed: 3
+Hits found: 1
+-----------
 ```
 
 **Note:** The `--rm` flag automatically removes the container after it runs, keeping your system clean.
@@ -244,7 +288,7 @@ golangci-lint run
 .
 ├── cmd/                    # Command implementations
 │   ├── root.go            # Root command and CLI setup
-│   └── hello.go           # Hello command implementation
+│   └── subenum.go         # subenum command implementation
 ├── internal/              # Internal packages (e.g. subenum logic)
 ├── vendor/                # Vendored dependencies
 ├── main.go                # Application entry point
@@ -257,12 +301,12 @@ golangci-lint run
 
 ## Development
 
-Start by reading through the existing code in `cmd/hello.go` and `cmd/subenum.go` to understand the command pattern, then add new commands following the same structure.
+Start by reading through the existing code in `cmd/subenum.go` to understand the command pattern, then add new commands following the same structure.
 
 ### Quick Start Tips
 
 1. **Start with `go run main.go`** - Test your changes quickly without building
-2. **Look at `cmd/hello.go`** - This shows you the pattern for creating commands
+2. **Look at `cmd/subenum.go`** - This shows you the pattern for creating commands
 3. **Run `./godelw verify`** - Make sure your code passes all checks before submitting
 4. **Ask questions** - If you're stuck or unsure about something, it's better to ask!
 
@@ -271,7 +315,7 @@ Start by reading through the existing code in `cmd/hello.go` and `cmd/subenum.go
 To add a new command to the CLI:
 
 1. **Create a new file** in the `cmd/` directory (e.g., `cmd/newcommand.go`)
-2. **Copy the pattern** from `cmd/hello.go` and modify it for your command
+2. **Copy the pattern** from `cmd/subenum.go` and modify it for your command
 3. **Wire it up** in `main.go` by calling your initialization function
 
 **Full Example:**
@@ -320,7 +364,7 @@ go run main.go greet --message "Welcome!"
 ```
 cmd/
   ├── root.go    - Sets up the CLI and root command
-  └── hello.go   - Example command (your template)
+  └── subenum.go - Subdomain enumeration command
 
 main.go          - Entry point, initializes all commands
 
