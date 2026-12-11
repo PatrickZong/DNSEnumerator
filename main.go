@@ -14,7 +14,6 @@ func main() {
 
 	cli := cmd.NewCLI(version)
 	cli.InitRootCommand()
-	cli.InitHelloCommand()
 	cli.InitDNSEnumCommand()
 
 	if err := cli.RootCmd.Execute(); err != nil {
